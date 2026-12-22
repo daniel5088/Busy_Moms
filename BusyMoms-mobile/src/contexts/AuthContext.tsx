@@ -145,19 +145,43 @@ export function AuthProvider({ children }: AuthProviderProps) {
   useEffect(() => {
     let mounted = true;
 
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
-      if (!mounted) return;
+    // Get the initial session without allowing a stalled SecureStore/network
+    // request to leave the app on the splash screen forever.
+    const initializeAuth = async () => {
+      try {
+        const sessionResult = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Authentication startup timed out')), 15000)
+          ),
+        ]);
 
-      setSession(initialSession);
-      setUser(initialSession?.user ?? null);
+        if (!mounted) return;
 
-      if (initialSession?.user) {
-        handleUserProfile(initialSession.user);
+        const initialSession = sessionResult.data.session;
+        setSession(initialSession);
+        setUser(initialSession?.user ?? null);
+
+        // Keep the global loading state active until the profile lookup finishes.
+        // AuthGuard can then make a final routing decision instead of waiting forever.
+        if (initialSession?.user) {
+          await handleUserProfile(initialSession.user);
+        }
+      } catch (error: unknown) {
+        console.error('❌ Authentication initialization error:', error);
+        if (mounted) {
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+        }
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
       }
+    };
 
-      setLoading(false);
-    });
+    initializeAuth();
 
     // Listen for auth changes
     const {
