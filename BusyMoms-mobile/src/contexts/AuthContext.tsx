@@ -165,7 +165,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
         // Keep the global loading state active until the profile lookup finishes.
         // AuthGuard can then make a final routing decision instead of waiting forever.
         if (initialSession?.user) {
-          await handleUserProfile(initialSession.user);
+          try {
+            await Promise.race([
+              handleUserProfile(initialSession.user),
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error('Profile startup timed out')), 15000)
+              ),
+            ]);
+          } catch (profileError: unknown) {
+            // Preserve the valid session, but let AuthGuard leave the spinner and
+            // return to sign-in if the profile service is unavailable.
+            console.error('❌ Profile initialization error:', profileError);
+            if (mounted) setProfile(null);
+          }
         }
       } catch (error: unknown) {
         console.error('❌ Authentication initialization error:', error);
