@@ -78,10 +78,11 @@ function AuthGuard() {
       logger.debug('→ Redirecting to dashboard (onboarding complete)');
       router.replace('/(tabs)/dashboard');
     }
-    // User exists but profile not loaded yet - wait for profile
+    // Authentication finished but the profile could not be loaded.
+    // Return to sign-in instead of leaving the index route on an endless spinner.
     else if (user && !profile && !inAuthGroup && !inOnboarding) {
-      logger.debug('⏳ Waiting for profile to load...');
-      // Don't navigate yet, wait for profile to load
+      logger.error('❌ Profile unavailable after authentication startup');
+      router.replace('/(auth)/login');
     }
   }, [user, profile, loading, segments, router]);
 
